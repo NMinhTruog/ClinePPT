@@ -1,0 +1,12 @@
+sequenceDiagram
+    autonumber
+    participant MAC as UE MAC (SCG)
+    participant RRC as UE RRC
+    participant MCG as UE MCG
+    participant NW as Network
+    MAC->>MAC: RA attempts exceed preambleTransMax
+    MAC->>RRC: Random access problem indication
+    RRC->>RRC: Set failureType = randomAccessProblem
+    RRC->>MCG: Build SCGFailureInformation
+    MCG->>NW: Send SCGFailureInformation on DCCH
+    NW-->>MCG: Release or reconfigure SCG

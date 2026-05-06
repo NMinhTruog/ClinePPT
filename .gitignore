@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+~$*.pptx
+SCG.pptx
+SCG_v2.pptx
+SCG_v3.pptx
+SCG_v4.pptx
