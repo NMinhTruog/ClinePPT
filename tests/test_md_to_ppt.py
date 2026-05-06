@@ -5,11 +5,13 @@ import builtins
 from md_to_ppt import (
     MarkdownBlock,
     _prepare_image,
+    build_presentation,
     extract_architecture_layers,
     parse_markdown,
     plan_deck_slides,
     plan_sections,
     split_subsections,
+    theme_for_name,
     transform_visual_blocks,
 )
 
@@ -188,6 +190,30 @@ MacRa_ProcessRaFailure()
     assert layers[0]["items"] == ["Receives SCGFailureInformation from RRC SCG"]
     assert layers[0]["transition"] == "SCGFailureInformation"
     assert layers[1]["function"] == "RrcNr_ProcessScgRlf()"
+
+
+def test_theme_for_name_supports_ai_pastel():
+    theme = theme_for_name("ai-pastel")
+
+    assert theme.name == "ai-pastel"
+    assert theme.cover_visual == "ai"
+
+
+def test_build_presentation_accepts_ai_pastel_theme(tmp_path):
+    md = tmp_path / "sample.md"
+    md.write_text(
+        """# Demo
+
+## Definition
+Short content.
+""",
+        encoding="utf-8",
+    )
+    output = tmp_path / "demo.pptx"
+
+    build_presentation(md, output, mode="deck", theme_name="ai-pastel")
+
+    assert output.exists()
 
 
 class SectionLike:

@@ -42,6 +42,7 @@ class DeckSlide:
 
 @dataclass(frozen=True)
 class Theme:
+    name: str = "technical"
     bg: RGBColor = RGBColor(248, 250, 252)
     navy: RGBColor = RGBColor(14, 31, 53)
     blue: RGBColor = RGBColor(38, 99, 235)
@@ -59,6 +60,38 @@ class Theme:
     soft_cyan: RGBColor = RGBColor(207, 250, 254)
     soft_green: RGBColor = RGBColor(220, 252, 231)
     soft_orange: RGBColor = RGBColor(255, 237, 213)
+    soft_purple: RGBColor = RGBColor(237, 233, 254)
+    cover_visual: str = "technical"
+    airy: bool = False
+
+
+def theme_for_name(name: str) -> Theme:
+    if name == "technical":
+        return Theme()
+    if name == "ai-pastel":
+        return Theme(
+            name="ai-pastel",
+            bg=RGBColor(246, 250, 255),
+            navy=RGBColor(50, 57, 83),
+            blue=RGBColor(83, 103, 202),
+            cyan=RGBColor(54, 194, 205),
+            green=RGBColor(67, 180, 145),
+            orange=RGBColor(245, 158, 93),
+            purple=RGBColor(111, 99, 214),
+            red=RGBColor(226, 92, 125),
+            line=RGBColor(226, 234, 246),
+            text=RGBColor(61, 68, 93),
+            muted=RGBColor(126, 136, 160),
+            code_bg=RGBColor(250, 252, 255),
+            soft_blue=RGBColor(232, 240, 255),
+            soft_cyan=RGBColor(223, 250, 252),
+            soft_green=RGBColor(229, 250, 243),
+            soft_orange=RGBColor(255, 241, 230),
+            soft_purple=RGBColor(239, 237, 255),
+            cover_visual="ai",
+            airy=True,
+        )
+    raise ValueError(f"Unsupported theme: {name}")
 
 
 def parse_markdown(markdown: str, base_dir: Path) -> list[MarkdownBlock]:
@@ -397,7 +430,7 @@ def _clean_architecture_line(line: str) -> str:
     return re.sub(r"\s+", " ", line).strip()
 
 
-def build_presentation(markdown_path: Path, output_path: Path, diagram_dir: Path | None = None, mode: str = "deck") -> None:
+def build_presentation(markdown_path: Path, output_path: Path, diagram_dir: Path | None = None, mode: str = "deck", theme_name: str = "technical") -> None:
     base_dir = markdown_path.parent
     markdown = markdown_path.read_text(encoding="utf-8")
     blocks = parse_markdown(markdown, base_dir)
@@ -411,7 +444,7 @@ def build_presentation(markdown_path: Path, output_path: Path, diagram_dir: Path
     else:
         prs.slide_width = Inches(13.333)
         prs.slide_height = Inches(7.5)
-    theme = Theme()
+    theme = theme_for_name(theme_name)
 
     if mode == "poster":
         _build_poster(prs, title, sections, theme, diagram_dir)
@@ -505,11 +538,42 @@ def _new_slide(prs: Presentation, theme: Theme):
     bg = slide.background.fill
     bg.solid()
     bg.fore_color.rgb = theme.bg
-    rail = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(0.1), prs.slide_height)
-    rail.fill.solid()
-    rail.fill.fore_color.rgb = theme.purple
-    rail.line.fill.background()
+    if theme.name == "ai-pastel":
+        _draw_ai_background(slide, prs.slide_width, prs.slide_height, theme)
+    else:
+        rail = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(0.1), prs.slide_height)
+        rail.fill.solid()
+        rail.fill.fore_color.rgb = theme.purple
+        rail.line.fill.background()
     return slide
+
+
+def _draw_ai_background(slide, width: int, height: int, theme: Theme) -> None:
+    glow = slide.shapes.add_shape(MSO_SHAPE.OVAL, width - Inches(5.2), Inches(0.6), Inches(4.8), Inches(4.8))
+    glow.fill.solid()
+    glow.fill.fore_color.rgb = RGBColor(238, 244, 255)
+    glow.line.fill.background()
+
+    glow2 = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.8), height - Inches(3.4), Inches(3.1), Inches(3.1))
+    glow2.fill.solid()
+    glow2.fill.fore_color.rgb = RGBColor(229, 249, 252)
+    glow2.line.fill.background()
+
+    for row in range(0, 7):
+        for col in range(0, 14):
+            if (row + col) % 3 == 0:
+                dot = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.55 + col * 0.9), Inches(0.95 + row * 0.55), Inches(0.025), Inches(0.025))
+                dot.fill.solid()
+                dot.fill.fore_color.rgb = RGBColor(210, 222, 242)
+                dot.line.fill.background()
+
+    for idx in range(7):
+        x = width - Inches(4.5) + Inches(idx * 0.45)
+        y = Inches(1.35 + (idx % 3) * 0.42)
+        line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, Inches(0.38), Inches(0.018))
+        line.fill.solid()
+        line.fill.fore_color.rgb = RGBColor(212, 224, 244)
+        line.line.fill.background()
 
 
 def _draw_header(slide, title: str, theme: Theme) -> None:
@@ -550,6 +614,9 @@ def _draw_footer(slide, theme: Theme) -> None:
 
 def _draw_title_slide(prs: Presentation, title: str, sections: list[Section], theme: Theme) -> None:
     slide = _new_slide(prs, theme)
+    if theme.name == "ai-pastel":
+        _draw_ai_title_slide(slide, prs, title, sections, theme)
+        return
     band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
     band.fill.solid()
     band.fill.fore_color.rgb = theme.navy
@@ -589,7 +656,98 @@ def _draw_title_slide(prs: Presentation, title: str, sections: list[Section], th
         p.alignment = PP_ALIGN.CENTER
 
 
+def _draw_ai_title_slide(slide, prs: Presentation, title: str, sections: list[Section], theme: Theme) -> None:
+    badge = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.35), Inches(0.22), Inches(1.9), Inches(0.34))
+    badge.fill.solid()
+    badge.fill.fore_color.rgb = theme.soft_purple
+    badge.line.color.rgb = RGBColor(214, 210, 250)
+    p = badge.text_frame.paragraphs[0]
+    p.text = "Premium AI Deck"
+    p.font.size = Pt(8)
+    p.font.bold = True
+    p.font.color.rgb = theme.purple
+    p.alignment = PP_ALIGN.CENTER
+
+    top = slide.shapes.add_textbox(Inches(10.35), Inches(0.28), Inches(2.5), Inches(0.18))
+    p = top.text_frame.paragraphs[0]
+    p.text = "PRESENTATION DESIGN TEMPLATE"
+    p.font.size = Pt(6.5)
+    p.font.bold = True
+    p.font.color.rgb = theme.muted
+    p.alignment = PP_ALIGN.RIGHT
+
+    main, _, tail = title.partition(" with ")
+    box = slide.shapes.add_textbox(Inches(0.85), Inches(1.9), Inches(7.2), Inches(1.55))
+    tf = box.text_frame
+    tf.clear()
+    p = tf.paragraphs[0]
+    p.text = main.replace(" with Cause", "")
+    p.font.size = Pt(31)
+    p.font.bold = True
+    p.font.color.rgb = theme.navy
+    p2 = tf.add_paragraph()
+    p2.text = tail or "Generated Technical Intelligence"
+    p2.font.size = Pt(26)
+    p2.font.color.rgb = theme.text
+
+    summary = slide.shapes.add_textbox(Inches(0.92), Inches(3.65), Inches(5.4), Inches(0.5))
+    p = summary.text_frame.paragraphs[0]
+    p.text = f"{len(sections)} structured sections • Mermaid visuals • technical procedure flow"
+    p.font.size = Pt(10)
+    p.font.color.rgb = theme.muted
+
+    _draw_ai_hand_visual(slide, Inches(7.45), Inches(1.4), Inches(4.8), Inches(3.6), theme)
+
+    logo = slide.shapes.add_shape(MSO_SHAPE.HEXAGON, Inches(6.24), Inches(6.28), Inches(0.22), Inches(0.22))
+    logo.fill.solid()
+    logo.fill.fore_color.rgb = theme.cyan
+    logo.line.fill.background()
+    p = slide.shapes.add_textbox(Inches(6.48), Inches(6.25), Inches(1.3), Inches(0.22)).text_frame.paragraphs[0]
+    p.text = "ClinePPT"
+    p.font.size = Pt(7.5)
+    p.font.bold = True
+    p.font.color.rgb = theme.muted
+
+
+def _draw_ai_hand_visual(slide, x: int, y: int, width: int, height: int, theme: Theme) -> None:
+    orbit = slide.shapes.add_shape(MSO_SHAPE.ARC, x + Inches(0.4), y + Inches(0.2), width - Inches(0.5), height - Inches(0.6))
+    orbit.line.color.rgb = RGBColor(216, 226, 244)
+    orbit.line.width = Pt(1.2)
+
+    palm = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + Inches(1.8), y + Inches(2.05), Inches(1.95), Inches(0.6))
+    palm.fill.solid()
+    palm.fill.fore_color.rgb = RGBColor(235, 241, 249)
+    palm.line.color.rgb = RGBColor(190, 204, 224)
+
+    for idx in range(5):
+        finger = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + Inches(1.25 + idx * 0.48), y + Inches(1.15 + (idx % 2) * 0.22), Inches(0.34), Inches(1.12))
+        finger.fill.solid()
+        finger.fill.fore_color.rgb = RGBColor(244, 248, 252)
+        finger.line.color.rgb = RGBColor(191, 205, 226)
+        joint = slide.shapes.add_shape(MSO_SHAPE.OVAL, x + Inches(1.31 + idx * 0.48), y + Inches(1.82 + (idx % 2) * 0.22), Inches(0.19), Inches(0.19))
+        joint.fill.solid()
+        joint.fill.fore_color.rgb = theme.soft_cyan
+        joint.line.color.rgb = theme.cyan
+
+    wrist = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + Inches(3.2), y + Inches(2.18), Inches(2.05), Inches(0.42))
+    wrist.fill.solid()
+    wrist.fill.fore_color.rgb = RGBColor(228, 236, 247)
+    wrist.line.color.rgb = RGBColor(188, 203, 225)
+
+    for row in range(4):
+        for col in range(6):
+            cx = x + Inches(1.2 + col * 0.42)
+            cy = y + Inches(0.15 + row * 0.28)
+            node = slide.shapes.add_shape(MSO_SHAPE.OVAL, cx, cy, Inches(0.045), Inches(0.045))
+            node.fill.solid()
+            node.fill.fore_color.rgb = RGBColor(255, 255, 255)
+            node.line.color.rgb = RGBColor(190, 204, 224)
+
+
 def _draw_wide_header(slide, slide_title: str, deck_title: str, theme: Theme) -> None:
+    if theme.name == "ai-pastel":
+        _draw_ai_header(slide, slide_title, deck_title, theme)
+        return
     band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(13.333), Inches(0.82))
     band.fill.solid()
     band.fill.fore_color.rgb = theme.white
@@ -613,6 +771,26 @@ def _draw_wide_header(slide, slide_title: str, deck_title: str, theme: Theme) ->
         accent.fill.solid()
         accent.fill.fore_color.rgb = color
         accent.line.fill.background()
+
+
+def _draw_ai_header(slide, slide_title: str, deck_title: str, theme: Theme) -> None:
+    p = slide.shapes.add_textbox(Inches(0.42), Inches(0.22), Inches(6.4), Inches(0.36)).text_frame.paragraphs[0]
+    p.text = slide_title
+    p.font.size = Pt(15)
+    p.font.bold = True
+    p.font.color.rgb = theme.navy
+
+    p = slide.shapes.add_textbox(Inches(9.3), Inches(0.26), Inches(3.55), Inches(0.22)).text_frame.paragraphs[0]
+    p.text = "PRESENTATION DESIGN TEMPLATE"
+    p.font.size = Pt(5.8)
+    p.font.bold = True
+    p.font.color.rgb = theme.muted
+    p.alignment = PP_ALIGN.RIGHT
+
+    underline = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.42), Inches(0.72), Inches(1.25), Inches(0.045))
+    underline.fill.solid()
+    underline.fill.fore_color.rgb = theme.cyan
+    underline.line.fill.background()
 
 
 def _draw_deck_footer(slide, number: int, theme: Theme) -> None:
@@ -684,15 +862,21 @@ def _draw_section(slide, section: Section, x: int, y: int, width: int, height: i
     card.line.width = Pt(0.75)
     card.shadow.inherit = False
 
-    stripe = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, Inches(0.09), height)
-    stripe.fill.solid()
-    stripe.fill.fore_color.rgb = accent
-    stripe.line.fill.background()
+    if theme.name == "ai-pastel":
+        pill = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + Inches(0.24), y + Inches(0.16), Inches(0.36), Inches(0.12))
+        pill.fill.solid()
+        pill.fill.fore_color.rgb = accent
+        pill.line.fill.background()
+    else:
+        stripe = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, Inches(0.09), height)
+        stripe.fill.solid()
+        stripe.fill.fore_color.rgb = accent
+        stripe.line.fill.background()
 
     title_box = slide.shapes.add_textbox(x + Inches(0.28), y + Inches(0.13), width - Inches(0.5), Inches(0.32))
     p = title_box.text_frame.paragraphs[0]
     p.text = section.title
-    p.font.size = Pt(14 if width > Inches(8) else 12.5)
+    p.font.size = Pt(13.5 if theme.name == "ai-pastel" else 14 if width > Inches(8) else 12.5)
     p.font.bold = True
     p.font.color.rgb = theme.navy
 
@@ -757,7 +941,7 @@ def _draw_code(slide, code: str, x: int, y: int, width: int, height: int, theme:
     shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, width, height)
     shape.fill.solid()
     shape.fill.fore_color.rgb = theme.code_bg
-    shape.line.color.rgb = RGBColor(51, 65, 85)
+    shape.line.color.rgb = theme.line if theme.name == "ai-pastel" else RGBColor(51, 65, 85)
     max_lines = max(6, int((height / EMU_PER_INCH) / 0.16))
     text = "\n".join(code.splitlines()[:max_lines])
     tf = shape.text_frame
@@ -771,7 +955,7 @@ def _draw_code(slide, code: str, x: int, y: int, width: int, height: int, theme:
     p.text = text
     p.font.name = "Consolas"
     p.font.size = Pt(6.5)
-    p.font.color.rgb = RGBColor(226, 232, 240)
+    p.font.color.rgb = theme.text if theme.name == "ai-pastel" else RGBColor(226, 232, 240)
     return y + height
 
 
@@ -954,10 +1138,11 @@ def main() -> None:
     parser.add_argument("-o", "--output", type=Path, default=None, help="Output PPTX path")
     parser.add_argument("--diagram-dir", type=Path, default=Path("generated_diagrams"), help="Directory for rendered diagrams")
     parser.add_argument("--mode", choices=["deck", "poster"], default="deck", help="Use deck for multiple slides or poster for one long slide")
+    parser.add_argument("--theme", choices=["technical", "ai-pastel"], default="technical", help="Visual theme")
     args = parser.parse_args()
 
     output = args.output or args.input.with_suffix(".pptx")
-    build_presentation(args.input, output, args.diagram_dir, args.mode)
+    build_presentation(args.input, output, args.diagram_dir, args.mode, args.theme)
     print(f"Created {output}")
 
 
