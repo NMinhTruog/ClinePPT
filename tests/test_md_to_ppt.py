@@ -7,6 +7,7 @@ from md_to_ppt import (
     _prepare_image,
     build_presentation,
     extract_architecture_layers,
+    format_bullet_item,
     parse_markdown,
     plan_deck_slides,
     plan_sections,
@@ -214,6 +215,101 @@ Short content.
     build_presentation(md, output, mode="deck", theme_name="ai-pastel")
 
     assert output.exists()
+
+
+def test_code_blocks_are_left_aligned_in_ai_pastel_theme(tmp_path):
+    from pptx import Presentation
+    from pptx.enum.text import PP_ALIGN
+
+    md = tmp_path / "sample.md"
+    md.write_text(
+        """# Demo
+
+## Code Implementation
+
+### Key Code Snippets
+
+```c
+void demo(void)
+{
+    return;
+}
+```
+""",
+        encoding="utf-8",
+    )
+    output = tmp_path / "demo.pptx"
+
+    build_presentation(md, output, mode="deck", theme_name="ai-pastel")
+
+    prs = Presentation(output)
+    code_shapes = [
+        shape
+        for slide in prs.slides
+        for shape in slide.shapes
+        if hasattr(shape, "text") and "void demo" in shape.text
+    ]
+    assert code_shapes
+    assert code_shapes[0].text_frame.paragraphs[0].alignment in (None, PP_ALIGN.LEFT)
+
+
+def test_ai_step_card_text_boxes_have_readable_height(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    md = tmp_path / "sample.md"
+    md.write_text(
+        """# Demo
+
+## UE Internal Procedure
+
+### UE Behavior on Random Access Problem (SCG)
+Per 3GPP TS 38.331 Clause 5.3.10.3 and TS 38.321 Clause 5.1.4:
+
+1. **Step 1: MAC detects Random Access failure**
+   - Spec: "If PREAMBLE_TRANSMISSION_COUNTER = preambleTransMax + 1"
+   - Action: "indicate a Random Access problem to upper layers"
+   - Code: `MacRa_ProcessRaFailure()`
+
+2. **Step 2: RRC receives indication from SCG MAC**
+   - Spec: "upon random access problem indication from SCG MAC"
+   - Action: Consider SCG radio link failure detected
+   - Code: `RrcNr_ProcessScgRlf()`
+
+3. **Step 3: Determine failure type**
+   - Spec: "set the failureType as randomAccessProblem"
+   - Condition: Random access problem indication from SCG MAC
+   - Code: `RrcNr_SetFailureType(RRC_FAILURE_RANDOM_ACCESS)`
+""",
+        encoding="utf-8",
+    )
+    output = tmp_path / "demo.pptx"
+
+    build_presentation(md, output, mode="deck", theme_name="ai-pastel")
+
+    prs = Presentation(output)
+    value_shapes = [
+        shape
+        for slide in prs.slides
+        for shape in slide.shapes
+        if hasattr(shape, "text")
+        and shape.text
+        and shape.text not in {"Step", "Spec", "Action", "Code", "Condition"}
+        and any(token in shape.text for token in ["MAC detects", "PREAMBLE", "RrcNr_", "radio link"])
+    ]
+    assert value_shapes
+    assert min(shape.height for shape in value_shapes) >= Inches(0.16)
+
+
+def test_format_bullet_item_removes_markdown_and_extracts_label():
+    assert format_bullet_item('**Step 1: MAC detects Random Access failure**') == (
+        "Step 1",
+        "MAC detects Random Access failure",
+    )
+    assert format_bullet_item('Code: `MacRa_ProcessRaFailure()`') == (
+        "Code",
+        "MacRa_ProcessRaFailure()",
+    )
 
 
 class SectionLike:

@@ -352,6 +352,18 @@ def split_long_bullet_sections(sections: list[Section], chunk_size: int = 5) -> 
     return result
 
 
+def format_bullet_item(item: str) -> tuple[str | None, str]:
+    text = re.sub(r"\*\*(.*?)\*\*", r"\1", item).strip()
+    text = re.sub(r"`([^`]*)`", r"\1", text).strip()
+    match = re.match(r"^(Step\s+\d+):\s*(.+)$", text, flags=re.IGNORECASE)
+    if match:
+        return match.group(1), match.group(2).strip()
+    match = re.match(r"^([A-Za-z][A-Za-z ]{1,18}):\s*(.+)$", text)
+    if match:
+        return match.group(1).strip(), match.group(2).strip()
+    return None, text
+
+
 def transform_visual_blocks(section: Section) -> Section:
     blocks: list[MarkdownBlock] = []
     architecture_context = section.title.lower() == "layer architecture overview"
@@ -523,6 +535,8 @@ def _section_weight(section: Section) -> int:
         return 2
     if any(block.kind == "bullets" and len(block.content) > 5 for block in section.blocks):
         return 2
+    if any(block.kind == "bullets" for block in section.blocks) and re.search(r"\s\d+/\d+$", section.title):
+        return 1
     return 1
 
 
@@ -802,6 +816,12 @@ def _draw_deck_footer(slide, number: int, theme: Theme) -> None:
 
 
 def _draw_deck_sections(slide, sections: list[Section], slide_index: int, theme: Theme, diagram_dir: Path | None) -> None:
+    if theme.name == "ai-pastel" and _all_step_sections(sections):
+        positions = _ai_step_grid_positions(len(sections))
+        for idx, (section, pos) in enumerate(zip(sections, positions)):
+            x, y, w, h = pos
+            _draw_section(slide, section, x, y, w, h, idx + slide_index, theme, diagram_dir)
+        return
     if len(sections) <= 2:
         cols = 1
     else:
@@ -810,6 +830,25 @@ def _draw_deck_sections(slide, sections: list[Section], slide_index: int, theme:
     for idx, (section, pos) in enumerate(zip(sections, positions)):
         x, y, w, h = pos
         _draw_section(slide, section, x, y, w, h, idx + slide_index, theme, diagram_dir)
+
+
+def _all_step_sections(sections: list[Section]) -> bool:
+    return bool(sections) and all(re.search(r"\s\d+/\d+$", section.title) for section in sections)
+
+
+def _ai_step_grid_positions(count: int) -> list[tuple[int, int, int, int]]:
+    left = Inches(0.74)
+    top = Inches(1.18)
+    gap_x = Inches(0.34)
+    gap_y = Inches(0.26)
+    col_w = Inches(5.82)
+    row_h = Inches(1.64 if count > 4 else 1.9)
+    positions = []
+    for i in range(count):
+        row = i // 2
+        col = i % 2
+        positions.append((left + col * (col_w + gap_x), top + row * (row_h + gap_y), col_w, row_h))
+    return positions
 
 
 def _deck_grid_positions(count: int, cols: int) -> list[tuple[int, int, int, int]]:
@@ -853,41 +892,70 @@ def _estimate_section_height(section: Section) -> int:
 
 def _draw_section(slide, section: Section, x: int, y: int, width: int, height: int, index: int, theme: Theme, diagram_dir: Path | None) -> None:
     accent_colors = [theme.blue, theme.cyan, theme.green, theme.orange, theme.purple, theme.red]
-    accent = accent_colors[index % len(accent_colors)]
+    accent = theme.blue if theme.name == "ai-pastel" else accent_colors[index % len(accent_colors)]
+    is_step = theme.name == "ai-pastel" and re.search(r"\s\d+/\d+$", section.title)
 
     card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, width, height)
     card.fill.solid()
     card.fill.fore_color.rgb = theme.white
     card.line.color.rgb = theme.line
-    card.line.width = Pt(0.75)
+    card.line.width = Pt(0.6)
     card.shadow.inherit = False
 
     if theme.name == "ai-pastel":
-        pill = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + Inches(0.24), y + Inches(0.16), Inches(0.36), Inches(0.12))
-        pill.fill.solid()
-        pill.fill.fore_color.rgb = accent
-        pill.line.fill.background()
+        if is_step:
+            step_no = _section_step_number(section.title)
+            badge = slide.shapes.add_shape(MSO_SHAPE.OVAL, x + Inches(0.2), y + Inches(0.17), Inches(0.44), Inches(0.44))
+            badge.fill.solid()
+            badge.fill.fore_color.rgb = theme.soft_blue
+            badge.line.color.rgb = RGBColor(198, 211, 245)
+            badge_text = slide.shapes.add_textbox(x + Inches(0.2), y + Inches(0.26), Inches(0.44), Inches(0.16))
+            p = badge_text.text_frame.paragraphs[0]
+            p.text = step_no
+            p.font.size = Pt(8.2)
+            p.font.bold = True
+            p.font.color.rgb = theme.blue
+            p.alignment = PP_ALIGN.CENTER
+        else:
+            pill = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + Inches(0.24), y + Inches(0.16), Inches(0.36), Inches(0.09))
+            pill.fill.solid()
+            pill.fill.fore_color.rgb = accent
+            pill.line.fill.background()
     else:
         stripe = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, Inches(0.09), height)
         stripe.fill.solid()
         stripe.fill.fore_color.rgb = accent
         stripe.line.fill.background()
 
-    title_box = slide.shapes.add_textbox(x + Inches(0.28), y + Inches(0.13), width - Inches(0.5), Inches(0.32))
+    title_x = x + (Inches(0.68) if is_step else Inches(0.28))
+    title_box = slide.shapes.add_textbox(title_x, y + Inches(0.16), width - (title_x - x) - Inches(0.3), Inches(0.32))
     p = title_box.text_frame.paragraphs[0]
-    p.text = section.title
-    p.font.size = Pt(13.5 if theme.name == "ai-pastel" else 14 if width > Inches(8) else 12.5)
+    p.text = _clean_section_title(section.title) if is_step else section.title
+    p.font.size = Pt(10.2 if is_step else 13.5 if theme.name == "ai-pastel" else 14 if width > Inches(8) else 12.5)
     p.font.bold = True
     p.font.color.rgb = theme.navy
 
-    cursor = y + Inches(0.58)
-    max_y = y + height - Inches(0.16)
+    cursor = y + (Inches(0.58) if is_step else Inches(0.58))
+    max_y = y + height - Inches(0.14)
     for block in section.blocks:
+        if is_step and block.kind == "paragraph":
+            continue
         if cursor >= max_y:
             _draw_text(slide, "Continued on next generated slide", x + Inches(0.28), max_y - Inches(0.2), width - Inches(0.55), Inches(0.18), theme.muted, 6.5)
             break
         cursor = _draw_block(slide, block, x + Inches(0.28), cursor, width - Inches(0.55), max_y - cursor, theme, accent, diagram_dir)
         cursor += Inches(0.08)
+
+
+def _section_step_number(title: str) -> str:
+    match = re.search(r"\s(\d+)/\d+$", title)
+    if not match:
+        return "01"
+    return f"{int(match.group(1)):02d}"
+
+
+def _clean_section_title(title: str) -> str:
+    return re.sub(r"\s+\d+/\d+$", "", title).replace("UE Behavior on ", "")
 
 
 def _draw_block(slide, block: MarkdownBlock, x: int, y: int, width: int, available: int, theme: Theme, accent: RGBColor, diagram_dir: Path | None) -> int:
@@ -896,7 +964,9 @@ def _draw_block(slide, block: MarkdownBlock, x: int, y: int, width: int, availab
     if block.kind == "subheading":
         return _draw_text(slide, str(block.content), x, y, width, Inches(0.24), accent, 8.5, bold=True)
     if block.kind == "bullets":
-        text = "\n".join(f"• {item}" for item in block.content[:8])
+        if theme.name == "ai-pastel":
+            return _draw_clean_bullets(slide, block.content[:6], x, y, width, min(available, Inches(1.35)), theme)
+        text = "\n".join(_format_legacy_bullet(item) for item in block.content[:8])
         return _draw_text(slide, text, x, y, width, min(available, Inches(1.8)), theme.text, 8)
     if block.kind == "table":
         return _draw_table(slide, block.content, x, y, width, min(available, Inches(3.2)), theme, accent)
@@ -915,6 +985,45 @@ def _draw_block(slide, block: MarkdownBlock, x: int, y: int, width: int, availab
             return _draw_image(slide, image, x, y, width, min(available, Inches(1.9)))
         return _draw_text(slide, f"Image not found: {Path(str(block.content)).name}", x, y, width, Inches(0.3), theme.muted, 8)
     return y
+
+
+def _format_legacy_bullet(item: str) -> str:
+    label, value = format_bullet_item(item)
+    return f"- {label}: {value}" if label else f"- {value}"
+
+
+def _draw_clean_bullets(slide, items: list[str], x: int, y: int, width: int, height: int, theme: Theme) -> int:
+    if not items:
+        return y
+    line_h = min(Inches(0.29), max(Inches(0.19), int(height / max(len(items), 1))))
+    cursor = y
+    for raw in items:
+        label, value = format_bullet_item(raw)
+        if label and label.lower().startswith("step"):
+            label = "Step"
+        label_w = Inches(0.72) if label else Inches(0.12)
+        if label:
+            chip = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, cursor + Inches(0.02), label_w, Inches(0.2))
+            chip.fill.solid()
+            chip.fill.fore_color.rgb = theme.soft_blue
+            chip.line.fill.background()
+            p = chip.text_frame.paragraphs[0]
+            p.text = label
+            p.font.size = Pt(5.8)
+            p.font.bold = True
+            p.font.color.rgb = theme.blue
+            p.alignment = PP_ALIGN.CENTER
+        else:
+            dot = slide.shapes.add_shape(MSO_SHAPE.OVAL, x + Inches(0.04), cursor + Inches(0.08), Inches(0.045), Inches(0.045))
+            dot.fill.solid()
+            dot.fill.fore_color.rgb = theme.cyan
+            dot.line.fill.background()
+        p = slide.shapes.add_textbox(x + label_w + Inches(0.08), cursor, width - label_w - Inches(0.08), line_h).text_frame.paragraphs[0]
+        p.text = value
+        p.font.size = Pt(7.1)
+        p.font.color.rgb = theme.text
+        cursor += line_h
+    return y + height
 
 
 def _draw_text(slide, text: str, x: int, y: int, width: int, height: int, color: RGBColor, size: float, bold: bool = False) -> int:
@@ -956,6 +1065,7 @@ def _draw_code(slide, code: str, x: int, y: int, width: int, height: int, theme:
     p.font.name = "Consolas"
     p.font.size = Pt(6.5)
     p.font.color.rgb = theme.text if theme.name == "ai-pastel" else RGBColor(226, 232, 240)
+    p.alignment = PP_ALIGN.LEFT
     return y + height
 
 
